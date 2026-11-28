@@ -43,7 +43,7 @@ type t = {
   repo_config : Repo_config.t;
 }
 
-let known_backends = [ "claude"; "codex"; "opencode"; "pi"; "gemini" ]
+let known_backends = [ "auto"; "claude"; "codex"; "opencode"; "pi"; "gemini" ]
 
 let validate_resolved_config ~project_name ~forge ~backend ~github_token
     ~github_owner ~github_repo ~main_branch ~poll_interval ~max_concurrency

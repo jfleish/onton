@@ -13,6 +13,9 @@ export interface StudioTask {
   detail: string;
   agentId: string | null;
   commit: string | null;
+  complexity: number | null;
+  backend: StudioBackend | null;
+  model: string | null;
 }
 
 export interface StudioAgent {
@@ -36,12 +39,13 @@ export interface StudioEvent {
 
 export type AdapterMode = "local" | "simulated" | "real";
 export type RunStatus = "idle" | "running" | "completed" | "failed" | "cancelled";
-export type StudioBackend = "claude" | "codex" | "opencode" | "pi" | "gemini";
+export type StudioProvider = "claude" | "codex" | "opencode" | "pi" | "gemini";
+export type StudioBackend = "auto" | StudioProvider;
 export type StudioForge = "auto" | "github" | "sourcehut" | "local";
 
 export interface StudioGameplan { name: string; path: string; selected: boolean; }
 export interface StudioRecentProject { root: string; lastUsed: string; }
-export interface StudioConfig { backend: StudioBackend; forge: StudioForge; mainBranch: string; maxConcurrency: number; }
+export interface StudioConfig { backend: StudioBackend; model: string; autoBackends: StudioProvider[]; forge: StudioForge; mainBranch: string; maxConcurrency: number; }
 export interface StudioDependencies { git: boolean; codex: boolean; codexAuthenticated: boolean; }
 export interface StudioSnapshot {
   version: typeof STUDIO_ADAPTER_VERSION;

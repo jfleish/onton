@@ -77,6 +77,9 @@ val is_auto_model : string option -> bool
     case-insensitively equals ["auto"]. Exposed for tests and call sites that
     need to gate other behavior on the same predicate. *)
 
+val choose_auto_backend : preferred:string list -> available:string list -> string option
+(** Select the first available provider in the user's preference order. *)
+
 val effort_is_supported : backend:string -> string -> bool
 (** Whether [backend] supports the concrete reasoning-effort value. Only the
     Claude, Codex, and Pi backends accept effort overrides; unsupported backends

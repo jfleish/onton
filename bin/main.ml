@@ -14,6 +14,13 @@ module type STARTUP_RECONCILER = Poller_fiber.STARTUP_RECONCILER
 
 let default_backend = "claude"
 let known_backends = [ "claude"; "codex"; "opencode"; "pi"; "gemini" ]
+let auto_backends_from_env () =
+  match Sys.getenv_opt "ONTON_AUTO_BACKENDS" with
+  | Some value ->
+      String.split_on_char ',' value
+      |> List.map String.trim
+      |> List.filter (fun backend -> List.mem backend known_backends)
+  | None -> known_backends
 
 type repo_coords = {
   forge : string;
@@ -1049,9 +1056,31 @@ let construct_capabilities ~net (setup : runtime_setup) =
     if Base.String.is_empty model then None else Some model
   in
   let repo_config = config.Resolved_config.repo_config in
+  let auto_mode = String.equal backend "auto" in
+  let auto_candidates = auto_backends_from_env () in
+  let auto_available =
+    Base.List.filter auto_candidates ~f:(fun candidate ->
+        Option.is_some (Backend_preflight.find_executable candidate))
+  in
+  let auto_fallback () =
+    match
+      Backend_routing.choose_auto_backend ~preferred:auto_candidates
+        ~available:auto_available
+    with
+    | Some selected -> selected
+    | None ->
+        Printf.eprintf
+          "Error: no configured automatic backend is available. Install and authenticate one of: %s\n"
+          (String.concat ", " auto_candidates);
+        Stdlib.exit 1
+  in
   (match
-     Backend_preflight.validate ~default_backend:backend
-       ~effective_model:effective_model_opt ~repo_config ()
+     if auto_mode then
+       if List.is_empty auto_available then Error [ "no automatic backend is available" ]
+       else Ok ()
+     else
+       Backend_preflight.validate ~default_backend:backend
+         ~effective_model:effective_model_opt ~repo_config ()
    with
   | Ok () -> ()
   | Error errs ->
@@ -1063,24 +1092,29 @@ let construct_capabilities ~net (setup : runtime_setup) =
       ~extras:repo_config.Repo_config.extras
   in
   let pick_backend ~complexity =
-    let ({ Backend_routing.backend; model; effort } as decision) =
-      Backend_routing.decide ~repo_config ~default_backend:backend
+    let default_backend = if auto_mode then auto_fallback () else backend in
+    let { Backend_routing.backend = selected_backend; model; effort } =
+      Backend_routing.decide ~repo_config ~default_backend
         ~effective_model:effective_model_opt ~complexity
     in
-    (Backend_registry.get registry ~backend ~model ~effort, decision)
+    let selected_backend, model, effort =
+      if auto_mode
+         && not (Base.List.mem auto_available selected_backend ~equal:String.equal)
+      then (default_backend, Some "auto", None)
+      else (selected_backend, model, effort)
+    in
+    let selected_model =
+      Backend_registry.resolve_model ~backend:selected_backend ~model ~complexity
+    in
+    let decision =
+      { Backend_routing.backend = selected_backend; model = selected_model; effort }
+    in
+    (Backend_registry.get registry ~backend:selected_backend ~model ~effort, decision)
   in
   let backend_name backend = backend.Llm_backend.name in
   let resolve_routing ~complexity : Backend_routing.decision =
-    let dec : Backend_routing.decision =
-      Backend_routing.decide ~repo_config ~default_backend:backend
-        ~effective_model:effective_model_opt ~complexity
-    in
-    {
-      dec with
-      model =
-        Backend_registry.resolve_model ~backend:dec.Backend_routing.backend
-          ~model:dec.Backend_routing.model ~complexity;
-    }
+    let _, decision = pick_backend ~complexity in
+    decision
   in
   let pre_agents =
     Runtime.read setup.runtime (fun snap ->

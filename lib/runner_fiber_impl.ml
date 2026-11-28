@@ -1085,7 +1085,12 @@ module Make (Forge : Forge.S) (W : Worktree.S) (Env : Runner_env.S) = struct
         ~(agent : Patch_agent.t) ~on_pr_detected ~complexity =
       let gameplan = Runtime.read runtime (fun snap -> snap.Runtime.gameplan) in
       let run_agent () =
-        let backend, _ = pick_backend ~complexity in
+        let backend, routing = pick_backend ~complexity in
+        log_event runtime ~patch_id
+          (Printf.sprintf "Backend selected backend=%s model=%s complexity=%s"
+             backend.Llm_backend.name
+             (Option.value routing.Backend_routing.model ~default:"provider-default")
+             (match complexity with None -> "default" | Some value -> Int.to_string value));
         let response_transport =
           Session_prompt.response_transport
             ~backend_name:backend.Llm_backend.name

@@ -112,6 +112,20 @@ let unsupported_efforts ~(repo_config : Repo_config.t) ~default_backend
               unsupported_complexity = complexity;
             })
 
+let choose_auto_backend ~preferred ~available =
+  List.find_map preferred ~f:(fun backend ->
+      if List.mem available backend ~equal:String.equal then Some backend else None)
+
+let%test "choose_auto_backend respects preference and availability" =
+  Option.equal String.equal
+    (choose_auto_backend ~preferred:[ "gemini"; "codex" ]
+       ~available:[ "codex"; "claude" ])
+    (Some "codex")
+
+let%test "choose_auto_backend has no unsafe fallback" =
+  Option.is_none
+    (choose_auto_backend ~preferred:[ "gemini" ] ~available:[ "codex" ])
+
 let resolve_auto (dec : decision) ~auto_model ~complexity : decision =
   if is_auto_model dec.model then { dec with model = auto_model ~complexity }
   else dec
